@@ -65,6 +65,8 @@ def build_parser():
     favourites = argparse.ArgumentParser(add_help=False)
     favourites.add_argument("--par-artiste", action="store_true",
                             help="une playlist par artiste au lieu de volumes mélangés")
+    favourites.add_argument("--sans-likes", action="store_true",
+                            help="n'ajoute pas les titres likés aux volumes mélangés")
     favourites.add_argument("--taille", type=bounded(1, MAX_PLAYLIST), default=5000,
                             help="titres maximum par playlist (défaut : 5000)")
     favourites.add_argument("--sans-singles", action="store_true",
@@ -93,13 +95,17 @@ def build_parser():
 def run_favourites(args, spotify, store, publisher):
     artists = library.favourite_artists(spotify, args.sources, args.min_likes)
     log.info("%d artistes favoris", len(artists))
-    if not artists:
+    with_liked = not (args.sans_likes or args.par_artiste)
+    liked = list(spotify.liked_tracks()) if with_liked else []
+    if not artists and not liked:
         log.warning("Aucun artiste favori : suis des artistes ou essaie --sources suivis,top,likes")
         return
     groups = "album" if args.sans_singles else "album,single"
     failures = library.sync(spotify, store, artists, groups, args.fraicheur)
     tracks = library.tracks_by_artist(store, artists)
-    log.info("%d titres différents", sum(map(len, tracks.values())))
+    extra = library.extra_liked(store, artists, liked)
+    log.info("%d titres de ces artistes, plus %d autres titres likés",
+             sum(map(len, tracks.values())), len(extra))
 
     keys = set()
     if args.par_artiste:
@@ -113,11 +119,11 @@ def run_favourites(args, spotify, store, publisher):
                 keys.add(key)
     else:
         prefix = "favoris:"
-        everything = library.mixed([t for ids in tracks.values() for t in ids])
+        everything = library.mixed([t for ids in tracks.values() for t in ids] + extra)
         for number, part in enumerate(library.split(everything, args.taille), 1):
             key = f"{prefix}{number}"
             publisher.publish(key, f"Mes artistes, volume {number}",
-                              "Tous les titres de mes artistes favoris, mélangés.", part)
+                              "Tous les titres de mes artistes favoris et mes titres likés, mélangés.", part)
             keys.add(key)
     if failures:
         log.warning("%d lectures ont échoué : relance pour compléter.", failures)

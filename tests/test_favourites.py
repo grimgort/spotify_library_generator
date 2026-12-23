@@ -35,7 +35,9 @@ def test_second_run_reads_and_writes_nothing_new(server, spotify, store):
     run(spotify, store)
     server.calls.clear()
     run(spotify, store)
-    assert server.calls == [("GET", "me/following"), ("GET", "me/playlists")]
+    assert server.calls == [
+        ("GET", "me/following"), ("GET", "me/tracks"), ("GET", "me/playlists")
+    ]
 
 
 def test_new_album_updates_the_same_playlist(server, spotify, store):
@@ -205,3 +207,40 @@ def test_refused_access_stops_everything(server, spotify, store):
     server.failures = [(403, {"error": {"message": "Premium required"}}, {})]
     with pytest.raises(SpotifyException):
         run(spotify, store)
+
+
+def liked(track_id, name, ms, *artists):
+    return {"id": track_id, "name": name, "duration_ms": ms,
+            "artists": [{"id": a, "name": a} for a in artists]}
+
+
+def test_liked_tracks_are_added_once(server, spotify, store):
+    server.followed = {"a": "A"}
+    server.add_album("a", "Un", [("X", 200_000)])
+    server.add_album("a", "Duo", [("Y", 200_000)], credits=["z", "a"])
+    server.liked = [
+        liked("alb0t0", "X", 200_000, "a"),  # déjà au catalogue
+        liked("autre", "X - Remastered 2011", 201_000, "a"),  # réédition
+        liked("alb1t0", "Y", 200_000, "z", "a"),  # duo déjà au catalogue
+        liked("l1", "X", 200_000, "b"),  # même titre, autre artiste
+        *(liked(f"m{n}", f"M{n}", 200_000, "c") for n in range(60)),
+    ]
+    run(spotify, store)
+    ids = server.playlists["pl0"]["ids"]
+    assert len(ids) == 63
+    assert set(ids) == {"alb0t0", "alb1t0", "l1", *(f"m{n}" for n in range(60))}
+
+
+def test_liked_tracks_without_followed_artists(server, spotify, store):
+    server.liked = [liked("l1", "X", 200_000, "b")]
+    run(spotify, store)
+    assert server.playlists["pl0"]["ids"] == ["l1"]
+
+
+@pytest.mark.parametrize("option", ["--sans-likes", "--par-artiste"])
+def test_liked_tracks_left_out(server, spotify, store, option):
+    server.followed = {"a": "A"}
+    server.add_album("a", "Un", [("X", 200_000)])
+    server.liked = [liked("l1", "X", 200_000, "b")]
+    run(spotify, store, option)
+    assert server.playlists["pl0"]["ids"] == ["alb0t0"]

@@ -2,7 +2,7 @@
 
 Crée et tient à jour sur ton compte Spotify :
 
-- **Mes artistes** : tous les titres de tous tes artistes favoris (albums, singles et EP), mélangés dans autant de volumes que nécessaire, ou une playlist par artiste.
+- **Mes artistes** : tous les titres de tous tes artistes favoris (albums, singles et EP) et tes titres likés, mélangés dans autant de volumes que nécessaire, ou une playlist par artiste.
 - **Découverte** : une playlist par style, avec des artistes tirés au sort que tu ne connais pas encore.
 
 ## Installation
@@ -36,6 +36,7 @@ Ajoute `--simulation` pour voir le résultat sans rien écrire sur Spotify.
 | `--sources suivis,top,likes` | Qui compte comme favori : artistes suivis (par défaut), les plus écoutés, ceux dont tu as liké des titres |
 | `--min-likes 3` | Nombre de titres likés nécessaires pour `likes` |
 | `--par-artiste` | Une playlist par artiste |
+| `--sans-likes` | N'ajoute pas tes titres likés (ils ne vont que dans les volumes mélangés, pas avec `--par-artiste`) |
 | `--taille 5000` | Titres maximum par playlist |
 | `--sans-singles` | Albums seulement |
 

@@ -70,16 +70,24 @@ def normalise(title):
     return " ".join(re.findall(r"\w+", title)) or title.strip()
 
 
+class Recordings:
+    """Enregistrements déjà vus : même titre et même durée à quelques secondes près."""
+
+    def __init__(self):
+        self.durations = {}
+
+    def add(self, title, duration_ms):
+        """Faux si l'enregistrement était déjà là (réédition)."""
+        durations = self.durations.setdefault(normalise(title), [])
+        if any(abs(duration_ms - d) <= SAME_LENGTH_MS for d in durations):
+            return False
+        durations.append(duration_ms)
+        return True
+
+
 def unique_tracks(rows):
-    """Retire les rééditions : même titre et même durée à quelques secondes près."""
-    kept, seen = [], {}
-    for row in rows:
-        durations = seen.setdefault(normalise(row["title"]), [])
-        if any(abs(row["duration_ms"] - d) <= SAME_LENGTH_MS for d in durations):
-            continue
-        durations.append(row["duration_ms"])
-        kept.append(row["id"])
-    return kept
+    seen = Recordings()
+    return [r["id"] for r in rows if seen.add(r["title"], r["duration_ms"])]
 
 
 def tracks_by_artist(store, artists):
@@ -90,6 +98,27 @@ def tracks_by_artist(store, artists):
         used.update(tracks)
         if tracks:
             result[artist_id] = tracks
+    return result
+
+
+def extra_liked(store, artists, liked):
+    """Titres likés absents du catalogue des favoris, sans doublon de réédition."""
+    seen, result = {}, []
+    for track in liked:
+        main = track["artists"][0]["id"]
+        if main not in seen:
+            seen[main] = Recordings()
+            for row in store.artist_tracks(main) if main in artists else ():
+                seen[main].add(row["title"], row["duration_ms"])
+        # Un duo peut être au catalogue d'un favori crédité en second.
+        in_catalogue = any(
+            track["id"] == row["id"]
+            for artist in track["artists"][1:]
+            if artist["id"] in artists
+            for row in store.artist_tracks(artist["id"])
+        )
+        if not in_catalogue and seen[main].add(track["name"], track.get("duration_ms") or 0):
+            result.append(track["id"])
     return result
 
 
